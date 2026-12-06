@@ -28,6 +28,9 @@ _f5     cmp #5
         jmp done
 _f6     cmp #7
         bne _f6a
+        lda ST_BRD              ; (the teaser tiles are for the ANSI board: the PETSCII welcome has no art to draw on)
+        cmp #2
+        beq done
         jmp teaser_draw
 _f6a    cmp #6
         bne _f8

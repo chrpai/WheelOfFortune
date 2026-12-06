@@ -14,6 +14,13 @@ for k, y in enumerate(rows_y):
     for j in range(caps[k]):
         put(y, x0 + 2 * j, 0x20, GRN, True)
 
+# the teaser (shown by the welcome question): the title, the board with its empty slots, and a line under it
+import copy
+tgrid = copy.deepcopy(grid)
+for i, ch in enumerate("PLAY ON THE GOLDEN TEMPLE TODAY?"):
+    colr_t = YEL if i < 7 else (WHI if i < 12 else (YEL if i < 18 else (GRN if i < 25 else CYA)))   # PLAY ON yellow, THE white, GOLDEN yellow, TEMPLE green, TODAY? cyan
+    tgrid[15][4 + i] = (ord(ch), colr_t, False)
+
 # the letters (white; the board colours them as they are called)
 for n, ch in enumerate("ABCDEFGHIJKLMNOPQRSTUVWXYZ"):
     row, k = divmod(n, 13)
@@ -34,10 +41,10 @@ text(19, 1, "PLAYER", CYA); text(19, 22, "ROUND", CYA)
 text(20, 1, "TOTAL", CYA); text(20, 17, "FREE SPINS", CYA); text(20, 31, "LTR", CYA)
 
 # --- encode: every cell of the screen in order (the cursor wraps), but not the last cell of the screen
-def encode(g, width, name):
-    B = bytearray()
+def encode(g, width, name, rows=H, upper=False):
+    B = bytearray([0x8E] if upper else [])             # (the teaser plays in the upper case set and puts the mixed set back)
     rev, colr = False, None
-    for r in range(H):
+    for r in range(rows):
         for c in range(width):
             if r == H - 1 and c == width - 1:
                 break
@@ -52,7 +59,7 @@ def encode(g, width, name):
                 B.append(cl)
                 colr = cl
             B.append(ch)
-    B.extend([RO, WHI])
+    B.extend([RO, WHI] + ([0x0E] if upper else []))
     open(os.path.join(here, "out", name), "wb").write(B)
     print(name, len(B), "bytes")
 
@@ -69,3 +76,22 @@ for c in range(W2):
     g80[0][c] = (0xA4, LGR, False)
     g80[2][c] = (0xA3, LGR, False)
 encode(g80, W2, "GAME.P80")
+
+# the teaser: rows 0..16 only, so the cursor ends on row 17 and the question (the main part) comes under it
+# (tgrid was made before the letters, the wheel and the labels were added)
+encode(tgrid, W, "TEASER.P40", rows=17, upper=True)
+t80 = [[None] * W2 for _ in range(H)]
+for r in range(H):
+    for c in range(W):
+        t80[r][c] = tgrid[r][c]                  # the board and the title stand on the left, the portrait on the right
+import ansipet
+art = ansipet.parse(open(os.path.join(here, "art", "TEASER.ANS"), "rb").read())
+for (r, c), v in ansipet.convert(art, range(0, 21), range(43, 80)).items():
+    if r >= 17 and v[1] == 0x1C:                 # the shoulders: one flat pink (the ANSI art has a dark red line of shading across them)
+        v = (v[0], 0x96, v[2])
+    t80[r][c] = v
+for c in range(43):
+    t80[0][c] = (0xA4, LGR, False)
+    t80[2][c] = (0xA3, LGR, False)
+encode(t80, W2, "TEASER.P80", rows=21, upper=True)
+ansipet.preview([[(None if x is None else x) for x in row] for row in t80], W2, H, os.path.join(here, "out", "TEASER80.png"))

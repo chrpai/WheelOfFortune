@@ -25,10 +25,11 @@ pf_enter
         jsr set_term
         lda ST_BRD
         beq start_game          ; (text callers go straight into the game for now)
-        cmp #2
-        beq start_game          ; the 40 column PETSCII board has no status page or menu yet
         jsr api_origin
         bne welcome_enter       ; started by the WELCOME screen: the splash and one question
+        lda ST_BRD
+        cmp #2
+        beq start_game          ; the PETSCII board has no status page or menu yet
         jsr load_game           ; the ANSI board first shows the status page of the original Loader
         bcs _err
         lda #<s_cls
@@ -53,7 +54,12 @@ _err    sec
 welcome_enter
         lda #<s_cls
         ldy #>s_cls
-        jsr api_print
+        ldx ST_BRD
+        cpx #2
+        bne _wc
+        lda #<s_exit40          ; PETSCII: a clean screen in the mixed case set (the game switches to capitals when it starts)
+        ldy #>s_exit40
+_wc     jsr api_print
         lda #<s_wname
         ldy #>s_wname
         jsr api_show
@@ -1535,7 +1541,7 @@ s_game    .text "GAME", 0
 s_cls40   .byte $93, $8E, $05, 0           ; clear the screen, the upper case set (the board is all capitals)
 s_exit40  .byte $93, $0E, 0                 ; leaving: clear, the mixed case set the rest of the board uses
 s_wname   .text "TEASER", 0
-s_wtitle  .text 25, "n1", 25, "ce", "The Wheel of Fortune, v6.80 by Dotoran!", 25, "n1", 25, "n1", 0
+s_wtitle  .text 25, "n1", 25, "ce", "The Wheel of Fortune, v6.80 by Dotoran!", 25, "n1", 0
 s_wask    .text 25, "n1", 25, "c6", "Want to ", 25, "ca", "PLAY ", 25, "ce", "Wheel of Fortune ", 25, "c6", "right now? [", 25, "cc", "No", 25, "c6", "]: ", 0
 s_cls     .text 27, "[0m", 27, "[2J", 27, "[H", 0
 s_r22     .text 27, "[22;3H", 0
