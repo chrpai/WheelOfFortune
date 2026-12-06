@@ -119,8 +119,8 @@ _c2b    lda #<p_c1a
         lda #<p_c1b
         ldy #>p_c1b
         jsr o_s
-        lda #<16559
-        ldy #>16559
+        lda #<16127
+        ldy #>16127
         jsr o_money
         lda ST_LEN
         clc

@@ -15,12 +15,34 @@ Output (outdir):
   P000.TXT, P001.TXT ...  the shards (each under 9000 bytes; all have SHARD lines except the last)
   WOFPUZ.INF              "shards N", "lines M" (the total), "per 200"
   SKIPPED.TXT             what was left out and why (more than 50 characters, no letters, characters other than letters,
-                          digits, space and ' - & . , ! ? : " / # ( ), unbalanced parentheses, duplicates)
+                          digits, space and ' - & . , ! ? : " / # ( ), unbalanced parentheses, too long for the PETSCII board, duplicates)
 """
 import os, re, sys
 
 REC = 90
 SHARD = 200
+ROWS = (12, 14, 14, 12)             # the tile rows of the 40 column PETSCII board (the ANSI board has more room)
+
+
+def fits(p):
+    """Greedy word wrap of the puzzle into the four tile rows of the PETSCII board."""
+    row, used = 0, None                 # used = characters on the current row (None: row empty)
+    for w in p.split():
+        while True:
+            if row >= len(ROWS):
+                return False
+            if used is None:
+                if len(w) <= ROWS[row]:
+                    used = len(w)
+                    break
+                return False
+            if used + 1 + len(w) <= ROWS[row]:
+                used += 1 + len(w)
+                break
+            row += 1
+            used = None
+    return True
+
 ALLOWED = set("ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789 '-&.,!?:\"/#()")
 
 # Decisions from the review of the output (by record number in PuzData, see the lines below).
@@ -69,6 +91,8 @@ def main():
             why = "characters: " + "".join(sorted({ch for ch in p if ch not in ALLOWED}))
         elif p.count("(") != p.count(")"):
             why = "unbalanced parentheses (cut off at 50 characters)"
+        elif not fits(p):
+            why = "does not fit the PETSCII board (12/14/14/12 tiles)"
         elif (p, c) in seen:
             why = "duplicate"
         if why:

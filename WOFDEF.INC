@@ -61,7 +61,7 @@ ROWMAX      = 38            ; puzzle characters per row (with a gap between the 
 SC_STORE    = PF_SCRATCH+64 ; a store record in transit (32 bytes)
 SC_BUF      = PF_SCRATCH+128; the text being built for the screen (127 bytes)
 PRICE_VOWEL = 250
-SHARDS      = 83
+SHARDS      = 81
 
 PTR         = $FB           ; zero page pointer, used only between service calls
 

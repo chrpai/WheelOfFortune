@@ -97,7 +97,7 @@ bonus puzzles, stats, instructions, prefs), (5) bonus round, jackpot, surprise p
 
 ## Progress, step 3 (2026-12-02): status page and play-now question
 - `WOF3.ASM` is part 3 (3,443 bytes): function 0 the status page of the original Loader (last puzzle and winner, current puzzle
-  number out of 16559, last player, current puzzle with `@` for hidden letters, clue, letters guessed, last bonus puzzle, footer
+  number out of 16127, last player, current puzzle with `@` for hidden letters, clue, letters guessed, last bonus puzzle, footer
   with host names from `WOF.CFG` lines 4 and 5), 1 a win is recorded (the winner in store record 2, the player in 16..63 by a hash
   of the handle: wins and money won), 2 loads the player's totals (ST_TOTAL, ST_WINS), 3 the caller becomes the last player (record 3).
 - `WOF.ASM`: an 80 column ANSI caller sees the status page first and is asked "Play Wheel of Fortune Now? (Y/n)" (ST_KEYS = 4,

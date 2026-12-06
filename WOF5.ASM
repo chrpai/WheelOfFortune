@@ -762,9 +762,9 @@ _pb1    lda #40
 _pb2    lda SC_BUF+3
         ora SC_BUF+4
         bne _pb3
-        lda #<16559
+        lda #<16127
         sta SC_BUF+3
-        lda #>16559
+        lda #>16127
         sta SC_BUF+4
 _pb3    lda SC_BUF+3
         bne _pb4

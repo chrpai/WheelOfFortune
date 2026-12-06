@@ -22,6 +22,9 @@ T4      = PF_STATE+11
 S_PTR   = PF_STATE+14
 S_CNT   = PF_STATE+15           ; frames left in the running animation
 S_SP    = PF_STATE+20           ; the mockup script pointer
+S_C     = PF_STATE+21           ; spin: screen column
+S_W     = PF_STATE+22           ; spin: wedge last coloured
+S_P     = PF_STATE+23           ; spin: position in the ribbon
 S_OFS   = PF_STATE+16           ; bytes waiting in the output buffer
 
 CLR     = $93
@@ -93,6 +96,8 @@ input_body:
         beq k5
         cmp #'6'
         beq k6
+        cmp #'7'
+        beq k7
         and #$DF
         cmp #'Q'
         beq quit
@@ -198,6 +203,10 @@ k6:     lda #<mock
         sta S_CNT
         lda #5
         bne setm
+k7:     lda #113
+        sta S_CNT
+        lda #6
+        bne setm
 k4:     lda #0
 setm:   sta S_MODE
         jsr arm
@@ -218,6 +227,8 @@ timer:  lda #0
         beq t_block
         cmp #5
         beq t_mock
+        cmp #6
+        beq t_spin
         clc
         lda #PF_STAY
         rts
@@ -234,6 +245,8 @@ t_mock: jsr mock_step
 _tm     clc
         lda #PF_STAY
         rts
+t_spin: jsr spin_step
+        jmp again
 t_block: jsr block_step
 again:  lda #23              ; park the cursor on an empty row, in black (the cursor takes the last colour sent)
         ldx #0
@@ -571,6 +584,85 @@ _bc     lda T4
         inc S_FR
         rts
 
+; spin: the wedge row (screen row 17) is a ribbon of 12 wedges of 8 columns; each frame moves it one column and the
+; delay between frames grows as S_CNT runs down, so the wheel slows to a stop
+spin_step:
+        lda S_CNT
+        ldx #1
+        cmp #54
+        bcs _sd
+        ldx #2
+        cmp #34
+        bcs _sd
+        ldx #3
+        cmp #22
+        bcs _sd
+        ldx #4
+        cmp #14
+        bcs _sd
+        ldx #6
+        cmp #8
+        bcs _sd
+        ldx #9
+        cmp #4
+        bcs _sd
+        ldx #14
+_sd     stx S_DLY
+        lda #17
+        ldx #0
+        jsr at
+        lda #RVON
+        jsr emit
+        lda #$FF
+        sta S_W
+        lda #0
+        sta S_C
+        lda S_POS
+        sta S_P
+_sl     lda S_P
+        lsr a
+        lsr a
+        lsr a
+        cmp S_W
+        beq _ss
+        sta S_W
+        tax
+        lda wcol,x
+        jsr emit
+_ss     lda S_P
+        and #7
+        sta T3
+        lda S_P
+        and #$F8
+        clc
+        adc T3
+        tax
+        lda wlab,x
+        jsr emit
+        inc S_P
+        lda S_P
+        cmp #96
+        bcc _sn
+        lda #0
+        sta S_P
+_sn     inc S_C
+        lda S_C
+        cmp #40
+        bcc _sl
+        lda #RVOFF
+        jsr emit
+        inc S_POS
+        lda S_POS
+        cmp #96
+        bcc _sx
+        lda #0
+        sta S_POS
+_sx     rts
+
+wcol    .byte $9F, $1C, $9E, $1E, $81, $9C, $9A, $1C, $99, $9E, $9F, $05
+wlab    .text "  $700  ", "BANKRUPT", "  $900  ", "  $300  ", "  LOSE  ", "  $500  "
+        .text "  $800  ", "BANKRUPT", "  $600  ", " $2500  ", "  $400  ", "  FREE  "
+
 rb      .byte 0, 10, 20
 pal     .byte $1C, $81, $9E, $1E, $9F, $1F, $9C, $05    ; red orange yellow green cyan blue purple white
 
@@ -585,7 +677,7 @@ puz     .byte 6
 s_title .byte $9E
         .text "WHEEL OF FORTUNE - PETSCII SPIKE", 0
 s_help  .byte $9B
-        .text "1 TILES  2 SWEEP  3 BLOCK  4 STOP", 13, "5 CHARS  6 MOCKUP  Q QUIT", 0
+        .text "1 TILES  2 SWEEP  3 BLOCK  4 STOP", 13, "5 CHARS  6 MOCKUP  7 SPIN  Q QUIT", 0
 s_dly   .byte $9B
         .text "JIFFIES PER FRAME (+ -): ", 0
 s_sp    .text "  ", 0
