@@ -11,6 +11,8 @@ pf_enter
         beq box_banner
         cmp #2
         beq _f2
+        cmp #3
+        beq animate
         clc
         lda #0
         rts
@@ -60,7 +62,25 @@ pf_input
 
 ; out_a: A = a byte into the output buffer (SC_BUF). Keeps Y.
 out_a   ldx ST_OX
-        sta SC_BUF,x
+        cpx #118                ; never past SC_BUF (it ends at $B600, where the board keeps its command table)
+        bcc _oa
+        pha
+        tya
+        pha
+        lda PTR                 ; the service call clobbers $FB-$FE
+        pha
+        lda PTR+1
+        pha
+        jsr out_flush
+        pla
+        sta PTR+1
+        pla
+        sta PTR
+        pla
+        tay
+        pla
+        ldx #0
+_oa     sta SC_BUF,x
         inc ST_OX
         rts
 
@@ -484,9 +504,128 @@ _wfin   lda ST_N
         sta RT+4
 _wdone  rts
 
-; tile_row: the three screen lines of the tile row ST_ROW
-tile_row
-        ldx ST_ROW
+; animate: function 3, one step of the reveal. The tiles of the letter ST_REV turn over one at a time (three frames,
+; 0.3 s each, as the original's SPIN with delay 15): left to right, top to bottom. The board was drawn with them
+; hidden. Each step draws a frame and asks the board for a timer event (api_after), so no other node is held.
+; ST_N 0: look for the next tile, 1..3 the frames, 4 the tile itself. ST_ROW/ST_J: where it is.
+animate
+        lda ST_N
+        beq _find
+        cmp #4
+        bne _afr
+        jsr final               ; the whole tile with its letter, then on to the next one
+        inc ST_J
+_find   jsr wrap_rows
+        jsr find_next
+        bcs _end
+        lda #1
+        sta ST_N
+_afr    jsr flip
+        lda #9                  ; 0.15 s
+        jsr api_after
+        inc ST_N
+_ax     clc
+        lda #0
+        rts
+_end    lda #<s_rest            ; the cursor back at the prompt
+        ldy #>s_rest
+        jsr api_print
+        lda #0
+        sta ST_REV
+        sta ST_N
+        beq _ax
+s_rest  .text 27, "[u", 0
+
+; find_next: from the tile ST_ROW / ST_J on, the next tile of the letter ST_REV. C=1 none
+find_next
+_fr     jsr row_pad
+_fj     lda ST_J
+        cmp #20
+        bcs _fnr
+        lda #1                  ; (not 0: the hidden letters are not counted again)
+        sta ST_K
+        jsr cell_char
+        lda ST_TT
+        cmp #1
+        bne _fn
+        lda ST_CH
+        cmp ST_REV
+        bne _fn
+        clc
+        rts
+_fn     inc ST_J
+        bne _fj
+_fnr    inc ST_ROW
+        lda ST_ROW
+        cmp #4
+        bcs _fno
+        lda #0
+        sta ST_J
+        beq _fr
+_fno    sec
+        rts
+
+; tile_at: the cursor to the line ST_K of the tile ST_J of the row ST_ROW
+tile_at lda ST_ROW
+        asl a
+        adc ST_ROW
+        adc #3
+        adc ST_K
+        tax
+        lda ST_J
+        asl a
+        adc ST_J
+        adc #3
+        tay
+        jmp out_at
+
+; flip: frame ST_N (1..3) of the turning tile, the three frames of the original (GR_spin1..3): the narrow tile on the
+; right, the tile edge on, the narrow tile on the left; three characters a line, in white
+flip    lda ST_N
+        asl a
+        asl a
+        asl a
+        adc ST_N                ; 9 * N (the table starts one frame early)
+        sta ST_T1
+        lda #0
+        sta ST_K
+_fk     jsr tile_at
+        lda #0
+        jsr out_col
+        lda #3
+        sta ST_T2
+        ldy ST_T1
+_fc     lda ftab-9,y
+        jsr out_a               ; (keeps Y)
+        iny
+        dec ST_T2
+        bne _fc
+        sty ST_T1
+        inc ST_K
+        lda ST_K
+        cmp #3
+        bcc _fk
+        jmp out_flush
+ftab    .byte ' ', $DA, $BF, ' ', $B3, $B3, ' ', $C0, $D9
+        .byte ' ', $C2, ' ', ' ', $B3, ' ', ' ', $C1, ' '
+        .byte $DA, $BF, ' ', $B3, $B3, ' ', $C0, $D9, ' '
+
+; final: the whole tile with the letter
+final   lda #0
+        sta ST_K
+_ff     jsr tile_at
+        lda #2
+        sta ST_TT
+        lda ST_REV
+        sta ST_CH
+        jsr cell_out
+        inc ST_K
+        lda ST_K
+        cmp #3
+        bcc _ff
+        jmp out_flush
+; row_pad: ST_PAD = the blanks before the line of the row ST_ROW
+row_pad ldx ST_ROW
         lda #0
         ldy RT+4,x
         beq _trp                ; no line in this row
@@ -494,7 +633,12 @@ tile_row
         sec
         sbc RT+4,x
         lsr a
-_trp    sta ST_PAD              ; blanks before the line
+_trp    sta ST_PAD
+        rts
+
+; tile_row: the three screen lines of the tile row ST_ROW
+tile_row
+        jsr row_pad
         lda #0
         sta ST_K
 _tk     lda ST_ROW              ; the screen row: 3 + 3 * row + k
@@ -687,7 +831,11 @@ _yes    sec
         rts
 
 letter_called
-        sta ST_IDX
+        cmp ST_REV              ; the letter being revealed still shows hidden
+        bne _lcn
+        clc
+        rts
+_lcn    sta ST_IDX
         txa
         pha
         tya

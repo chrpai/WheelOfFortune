@@ -76,6 +76,7 @@ ST_PL   = ST+243
 ST_PH   = ST+244
 ST_IY   = ST+245
 ST_N2   = ST+250
+CA      = PF_SCRATCH+96         ; a cache record in transit (32 bytes, between SC_STORE and SC_BUF)
 SYP     = PF_SCRATCH+62         ; the sysop name of the footer
 
 ST_WINS = ST+241                ; 16 bit: the wins of the caller
@@ -114,5 +115,11 @@ P_PLAYED    = 13
 P_BANKS     = 15
 P_HANDLE    = 16
 P_DATE      = 29
+ST_SW      = ST+247        ; the wedges of the ANSI board: 0 none, 1 first picture next, 2 turning, 3 blinking, 255 stopped
+ST_SX      = ST+197        ; the place on the wheel at the top of the arc (0..23)
+ST_SN      = ST+159        ; the places the wedges still turn
+ST_SB      = ST+63         ; the blinks left (counted in halves)
+ST_ANY     = ST+246        ; 1: the caller was the last player (the status page asks "Load anyways? (y/N)", Enter = No)
+ST_REV     = ST+252        ; the letter whose tiles are about to be revealed one by one (0 none)
 ST_FW      = ST+248        ; the width of the last player field (status page)
 ST_PRZ     = ST_BT             ; what the bonus round won (16 bit, with the smart bonus; the timer is over by then)

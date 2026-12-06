@@ -5,6 +5,8 @@
         #pf_header pf_enter, pf_input
 
 pf_enter
+        cmp #1                  ; function 1: the tiles of the welcome teaser (see teaser)
+        beq teaser
         jmp status
 
 pf_input
@@ -32,7 +34,7 @@ status
         ; --- the last puzzle
         lda #2
         jsr get_rec
-        jsr winner_puzzle
+        jsr winner_cached
         lda #<p_l1a
         ldy #>p_l1a
         jsr o_s
@@ -134,7 +136,7 @@ _c2b    lda #<p_c1a
         sec
         sbc ST_K
         jmp o_padc
-_c2c    lda #41                 ; too long: one blank, and the next field gets shorter
+_c2c    lda #39                 ; too long: one blank, and the next field gets shorter
         sec
         sbc ST_K
         sta ST_FW
@@ -329,7 +331,7 @@ _g5a    jsr o_pad
         sta ST_K
         lda #4
         jsr get_rec
-        jsr winner_puzzle
+        jsr winner_cached
         lda #<p_b1a
         ldy #>p_b1a
         jsr o_s
@@ -396,7 +398,7 @@ _g5a    jsr o_pad
         clc
         adc ST_K
         sta ST_K
-        lda #42
+        lda #40
         sec
         sbc ST_K
         bcs _ft1
@@ -435,8 +437,40 @@ _ft1    lsr
 _ft2    lda #<p_f4
         ldy #>p_f4
         jsr o_s
+        jsr is_last
+        lda ST_ANY
+        bne _ft3
+        lda #<p_f4a
+        ldy #>p_f4a
+        bne _ft4
+_ft3    lda #<p_f4b
+        ldy #>p_f4b
+_ft4    jsr o_s
         jsr o_flush
         jmp done
+
+; is_last: ST_ANY = 1 when the caller is the last player (record 3)
+is_last lda #0
+        sta ST_ANY
+        lda #3
+        jsr get_rec
+        lda SC_STORE
+        beq _il9
+        jsr api_user
+        sta PTR
+        sty PTR+1
+        ldy #0
+_il1    lda (PTR),y
+        cmp SC_STORE+1,y
+        bne _il9
+        cmp #0
+        beq _il2
+        iny
+        cpy #12
+        bcc _il1
+_il2    lda #1
+        sta ST_ANY
+_il9    rts
 
 ; o_dash: A dashes
 o_dash  sta ST_N
@@ -457,6 +491,60 @@ s_cfg   .text "WOF.CFG", 0
 
 ; cfg_read: AY = a file name in the PFile's folder; leaves the lines 4 and 5 (Q pointers) for the footer
 cfg_read
+        pha
+        tya
+        pha
+        jsr cfg_stamp           ; ST_T1 = this hour's stamp (0: no clock)
+        lda ST_T1
+        beq _cfrd
+        lda #15
+        ldx #<CA
+        ldy #>CA
+        jsr api_store_get
+        bcs _cfrd
+        lda CA
+        cmp ST_T1
+        bne _cfrd
+        jsr cfg_point           ; hit
+        bcs _cfrd
+        pla
+        pla
+        rts
+_cfrd   pla
+        tay
+        pla
+        jsr cfg_file
+        bcs _cfx
+        jsr cfg_save            ; (the names then come from the copy: a store write may use the buffer the file text is in)
+        bcs _cfx
+        jmp cfg_point
+_cfx    rts
+
+; cfg_point: SYP and ST_N2/ST_T4 point at the two names in CA. C=1 when CA does not hold them
+cfg_point
+        ldx #1
+_cfh    lda CA,x
+        beq _cfh2
+        inx
+        cpx #31
+        bcc _cfh
+        sec
+        rts
+_cfh2   lda #<(CA+1)
+        sta SYP
+        lda #>(CA+1)
+        sta SYP+1
+        txa
+        clc
+        adc #<(CA+1)
+        sta ST_N2
+        lda #>(CA+1)
+        sta ST_T4
+        clc
+        rts
+
+; cfg_file: AY = the file name; reads it and leaves the names (C=0), or the default names (C=1)
+cfg_file
         sta PTR
         sty PTR+1
         ldy #0
@@ -507,6 +595,7 @@ _cf5    tya
         lda PTR+1
         adc #0
         sta ST_T4
+        clc
         rts
 _cfno   lda #<s_dflt
         ldy #>s_dflt
@@ -516,7 +605,181 @@ _cfno   lda #<s_dflt
         sta ST_N2
         lda #>s_dflt2
         sta ST_T4
+        sec
         rts
+
+; cfg_stamp: ST_T1 = a number 1..128 that changes every hour (day digit, hour), 0 when there is no clock
+cfg_stamp
+        lda #0
+        sta ST_T1
+        jsr api_clock           ; "YYYY/MM/DD HH:MM:SS"
+        bcs _cs9
+        sta PTR
+        sty PTR+1
+        ldy #11                 ; hour * 10 + units
+        lda (PTR),y
+        and #15
+        asl a
+        sta ST_T2
+        asl a
+        asl a
+        clc
+        adc ST_T2
+        sta ST_T2
+        iny
+        lda (PTR),y
+        and #15
+        clc
+        adc ST_T2
+        sta ST_T2
+        ldy #9                  ; + 7 * the units of the day
+        lda (PTR),y
+        and #15
+        sta ST_T3
+        asl a
+        asl a
+        asl a
+        sec
+        sbc ST_T3
+        clc
+        adc ST_T2
+        and #$7F
+        clc
+        adc #1
+        sta ST_T1
+_cs9    rts
+
+; cfg_save: the names (SYP, ST_N2/ST_T4) and the stamp go into record 15; a name that is too long is not cached
+cfg_save
+        lda ST_T1
+        beq _sv9
+        sta CA
+        lda SYP
+        sta PTR
+        lda SYP+1
+        sta PTR+1
+        ldx #1
+        jsr _svcp
+        bcs _sv9
+        lda ST_N2
+        sta PTR
+        lda ST_T4
+        sta PTR+1
+        jsr _svcp
+        bcs _sv9
+        lda #15
+        ldx #<CA
+        ldy #>CA
+        jsr api_store_put
+        clc
+        rts
+_sv9    sec
+        rts
+; _svcp: the text at PTR (up to a CR or zero) into CA at X, then a zero. C=1 when it does not fit
+_svcp   ldy #0
+_sv1    lda (PTR),y
+        beq _sv2
+        cmp #13
+        beq _sv2
+        cpx #31
+        bcs _sv3
+        sta CA,x
+        inx
+        iny
+        bne _sv1
+_sv2    cpx #32
+        bcs _sv3
+        lda #0
+        sta CA,x
+        inx
+        clc
+        rts
+_sv3    sec
+        rts
+
+; winner_cached: as winner_puzzle, but the text is kept in the store (records 11/12 last puzzle, 13/14 last bonus puzzle,
+; chosen by ST_K) so the shard file is read only when the puzzle changed
+winner_cached
+        lda SC_STORE
+        bne _wc1
+        jmp winner_puzzle
+_wc1    lda ST_K
+        asl a
+        clc
+        adc #11
+        sta ST_T1
+        ldx #<CA
+        ldy #>CA
+        jsr api_store_get
+        bcs _wcm
+        lda CA
+        beq _wcm
+        lda CA+1
+        cmp SC_STORE+1
+        bne _wcm
+        lda CA+2
+        cmp SC_STORE+2
+        bne _wcm
+        ldx #0                  ; the first 29 characters
+_wch    lda CA+3,x
+        sta WP,x
+        beq _wcd
+        inx
+        cpx #29
+        bcc _wch
+        lda ST_T1               ; the rest: the next record
+        clc
+        adc #1
+        ldx #<CA
+        ldy #>CA
+        jsr api_store_get
+        ldy #0
+_wcr    lda CA+1,y
+        sta WP+29,y
+        beq _wcd
+        iny
+        cpy #23
+        bcc _wcr
+        lda #0
+        sta WP+52
+_wcd    rts
+_wcm    jsr winner_puzzle       ; not cached (or another puzzle): the shard file
+        lda WP
+        beq _wcd
+        lda #1
+        sta CA
+        lda SC_STORE+1
+        sta CA+1
+        lda SC_STORE+2
+        sta CA+2
+        ldx #0
+_wcm1   lda WP,x
+        sta CA+3,x
+        beq _wcm2
+        inx
+        cpx #29
+        bcc _wcm1
+_wcm2   lda ST_T1
+        ldx #<CA
+        ldy #>CA
+        jsr api_store_put
+        lda WP+28               ; 29 characters or more: the rest into the next record
+        beq _wcd                ; (zero: the text ended)
+        ldx #0
+_wcm3   lda WP+29,x
+        sta CA+1,x
+        beq _wcm4
+        inx
+        cpx #23
+        bcc _wcm3
+_wcm4   lda #1
+        sta CA
+        lda ST_T1
+        clc
+        adc #1
+        ldx #<CA
+        ldy #>CA
+        jmp api_store_put
 
 ; line_len: A = the characters of the text at ST_PL/ST_PH up to a CR or 0
 line_len
@@ -614,5 +877,19 @@ p_f0     .text "  ", CY,"z4", CY,"ce", ">>", 0
 p_f1     .text ">  ", CY,"c6", "From ", CY,"cf", 0
 p_f2     .text CY,"c6", " Broadcasting & ", CY,"cf", 0
 p_f3     .text CY,"c6", " TV!", CY,"ce", "  <", 0
-p_f4     .text "<<", CY,"z0", CY,"n1", CY,"n1", "  ", CY,"c6", "Play ", CY,"ce", "Wheel of Fortune ", CY,"c6", "Now? (", CY,"ca", "Y", CY,"c6", "/", CY,"cb", "n", CY,"c6", ")", CY,"c9", ": ", 0
+p_f4     .text "<<", CY,"z0", CY,"n1", CY,"n1", "  ", 0
+p_f4a    .text CY,"c6", "Play ", CY,"ce", "Wheel of Fortune ", CY,"c6", "Now? (", CY,"cb", "y", CY,"c6", "/", CY,"ca", "N", CY,"c6", ")", CY,"c9", ": ", 0
+p_f4b    .text CY,"cb", "You were the last player.", CY,"n1", "  ", CY,"c6", "Load ", CY,"ce", "Wheel of Fortune ", CY,"c6", "Anyways? (", CY,"ca", "y", CY,"c6", "/", CY,"cb", "N", CY,"c6", ")", CY,"c9", ": ", 0
 p_none   .text CY,"cd", "None Yet.", 0
+
+
+; teaser: function 1 fetches the last bonus puzzle into WP; part 3 (function 7) draws its tiles over TEASER.ANS
+teaser
+        lda #1
+        sta ST_K
+        lda #4
+        jsr get_rec
+        jsr winner_cached
+        clc
+        lda #0
+        rts

@@ -4,6 +4,7 @@
 ;   2 buy a vowel (ST_LINE = "B x")      3 solve (ST_LINE = "*" and the answer)
 ;   4 the answer to the free spin question (Y = 1 yes, 0 no)
 ;   5 may the caller solve? C=1: no, the message was shown
+;   6 use the previous funds    7 a timer event of the wedges (A = 1 when they have stopped)
 ; The state is PF_STATE (shared with the main part and part 1), the game is ST_REC (R_ names). A solved puzzle sets
 ; ST_WON: the main part picks the next puzzle.
         .include "WOFDEF.INC"
@@ -31,8 +32,11 @@ _f5     cmp #5
         bne _f6
         jmp f_pre
 _f6     cmp #6
-        bne done
+        bne _f7
         jmp f_use
+_f7     cmp #7
+        bne done
+        jmp f_tick              ; a timer event of the wedges
 done    clc
         lda #0
         rts
@@ -53,13 +57,28 @@ vhi     .byte >100, >150, >200, >250, >300, >400, >450, >500, >600, >750, >1000
 surmap  .byte 1, 2, 3, 3, 2, 1  ; Surprise: 1 a free spin, 2 a free vowel, 3 money for the next consonant
 
 f_spin
-        lda ST_PHASE
+        lda ST_SW
+        cmp #255                ; the wedges stopped: now the result of the spin (picked when it started)
+        bne _s00
+        lda #0
+        sta ST_SW
+        lda ST_SPOT
+        jmp _s5a
+_s00    lda ST_PHASE
         beq _s0
         lda #<s_gfirst
         ldy #>s_gfirst
         jsr say
         jmp done
-_s0     lda #0
+_s0     lda ST_BRD              ; only vowels left: no spin (the board counted the hidden consonants)
+        beq _s0b
+        lda ST_CONS
+        bne _s0b
+        lda #<s_onlyv2
+        ldy #>s_onlyv2
+        jsr say
+        jmp done
+_s0b    lda #0
         sta ST_T4
         jsr hidden_stats        ; C=1: half of the letters or more are shown: spot 19 becomes $1000
         bcc _s1
@@ -72,13 +91,16 @@ _s0     lda #0
         inc ST_T4               ; "We will now add $1000 to the Wheel!" after the spin
 _s1     lda R_LAST
         bne _s2
-        jsr api_rand            ; the first spin of a puzzle: any spot
+        jsr api_rand            ; the first spin of a puzzle: any spot (the wedges turn 24 times)
+        ldx #24
+        stx ST_SN
         jmp _s3
 _s2     jsr api_rand            ; sticky wheel (v6.80): 12 to 24 spots on from the last one
         ldx #13
         jsr modx
         clc
         adc #12
+        sta ST_SN               ; (the steps the wedges turn)
         clc
         adc R_LAST
         sec
@@ -90,21 +112,7 @@ _s3     ldx #24
         adc #1
         sta R_LAST
         ldx ST_T2
-        lda spots,x
-        cpx #18
-        bne _s4
-        lda R_FL                ; spot 19: JACKPOT in a jackpot game (until a try fails), else $1000 later
-        and #12
-        cmp #4
-        bne _s3a
-        lda #16
-        jmp _s4
-_s3a    lda R_FL
-        and #2
-        beq _s3b
-        lda #11
-        jmp _s4
-_s3b    lda spots,x
+        jsr spot_of
 _s4     sta ST_SPOT
         ldx ST_FIRST            ; turn1: the first spin of a turn that is Lose Turn or Bankrupt is spun again
         beq _s5
@@ -114,7 +122,10 @@ _s4     sta ST_SPOT
         beq _s1
         cmp #15
         beq _s1
-_s5     cmp #16
+_s5     ldx ST_BRD
+        beq _s5a
+        jmp spin_start          ; the ANSI board: the wedges turn first, the result comes when they stop
+_s5a    cmp #16
         beq _jack
         cmp #12
         bcc _money
@@ -233,6 +244,215 @@ _fin    lda ST_T4
         ldy #>s_addw
         jsr say2
 _fx     jmp done
+
+; ---------------------------------------------------------------- the wedges of the ANSI board (Game.IBM 429-490)
+; spot_of: X = the place on the wheel (0..23) -> A = the spot (1..16); the place of spot 19 depends on the game
+spot_of lda spots,x
+        cpx #18
+        bne _so9
+        lda R_FL                ; spot 19: JACKPOT in a jackpot game (until a try fails), else $1000 later
+        and #12
+        cmp #4
+        bne _so1
+        lda #16
+        rts
+_so1    lda R_FL
+        and #2
+        beq _so2
+        lda #11
+        rts
+_so2    lda spots,x
+_so9    rts
+
+; spin_start: the spot is picked (ST_T2 the place, ST_SN the steps). The strip rows 19-22 are cleared now, the first
+; picture follows on the next timer event (ST_SW 1); every event is one step of the strip, this node only
+spin_start
+        lda #1
+        sta ST_SW
+        lda ST_T2               ; the strip starts ST_SN places before the place it stops at
+        clc
+        adc #24
+        sec
+        sbc ST_SN
+        cmp #24
+        bcc _ss1
+        sbc #24
+_ss1    sta ST_SX
+        jsr clr_strip
+        lda #3
+        jsr api_after
+        jmp done
+
+; clr_strip: rows 19-22 of the box are blank (the strip, then the message)
+clr_strip
+        lda #0
+        sta ST_T1
+_cs     ldx ST_T1
+        lda sclp,x
+        ldy sclp+4,x
+        jsr api_print
+        lda #<s_sp77
+        ldy #>s_sp77
+        jsr api_print
+        inc ST_T1
+        lda ST_T1
+        cmp #4
+        bne _cs
+        lda #<s_home            ; the message box starts at row 19, column 3
+        ldy #>s_home
+        jmp api_print
+
+; f_tick: a timer event of the strip. A = 1 when the strip has stopped and blinked (the main part shows the result)
+f_tick  lda ST_SW
+        cmp #1
+        bne _t2
+        lda #<s_arc1            ; the arc under the wedges
+        ldy #>s_arc1
+        jsr api_mci
+        lda #<s_arc2
+        ldy #>s_arc2
+        jsr api_mci
+        lda #<s_arc3
+        ldy #>s_arc3
+        jsr api_mci
+        jsr draw_frame
+        lda #2
+        sta ST_SW
+        jmp _tw
+_t2     cmp #2
+        bne _t3
+        inc ST_SX               ; one place on
+        lda ST_SX
+        cmp #24
+        bcc _t2a
+        lda #0
+        sta ST_SX
+_t2a    jsr draw_frame
+        dec ST_SN
+        bne _tw
+        lda #3                  ; stopped: the spot blinks five times
+        sta ST_SW
+        lda #10
+        sta ST_SB
+_tw     lda #12                 ; 0.2 s a place (the original's slow = 10 in 1/50 s)
+        jsr api_after
+        jmp done
+_t3     cmp #4
+        beq _t5
+        lda ST_SB
+        beq _t4
+        dec ST_SB
+        lda #0
+        sta ST_T1
+        lda ST_SB
+        and #1
+        beq _t3a
+        lda #<s_wpos            ; (an odd count: blank)
+        ldy #>s_wpos
+        jsr api_print
+        lda #<s_sp11
+        ldy #>s_sp11
+        jsr api_print
+        jmp _t3b
+_t3a    jsr draw_one
+_t3b    lda #8
+        jsr api_after
+        jmp done
+_t4     lda #4                  ; blinked: the strip goes, then the result
+        sta ST_SW
+        jsr clr_strip
+        lda #2
+        jsr api_after
+        jmp done
+_t5     lda #255                ; the next call of f_spin gives the result
+        sta ST_SW
+        lda #$FF
+        sta ST_SC               ; (the colours changed: the next tile starts afresh)
+        clc
+        lda #1
+        rts
+
+; draw_frame: the seven wedges, the one at the top is place ST_SX (the places to the left are further on)
+draw_frame
+        lda #0
+        sta ST_T1
+_df     jsr draw_one
+        inc ST_T1
+        lda ST_T1
+        cmp #7
+        bne _df
+        rts
+
+; draw_one: wedge ST_T1 (0 top, then left and right pairs) at its place on the screen
+draw_one
+        ldx ST_T1
+        lda wpl,x
+        ldy wph,x
+        jsr api_print
+        ldx ST_T1
+        lda ST_SX
+        clc
+        adc wdl,x
+        ldx #24
+        jsr modx
+        tax
+        jsr spot_of
+        tax
+        lda wlo-1,x
+        ldy whi-1,x
+        jmp api_mci
+
+wdl     .byte 0, 1, 23, 2, 22, 3, 21   ; places on from the top: 0, +1 (left), -1 (right), ...
+wpl     .byte <s_wpos, <s_wp3, <s_wp5, <s_wp2, <s_wp6, <s_wp1, <s_wp7
+wph     .byte >s_wpos, >s_wp3, >s_wp5, >s_wp2, >s_wp6, >s_wp1, >s_wp7
+sclp    .byte <s_cl19, <s_cl20, <s_cl21, <s_cl22
+        .byte >s_cl19, >s_cl20, >s_cl21, >s_cl22
+s_wpos  .text 27, "[19;34H", 0
+s_wp3   .text 27, "[20;24H", 0
+s_wp5   .text 27, "[20;44H", 0
+s_wp2   .text 27, "[21;14H", 0
+s_wp6   .text 27, "[21;54H", 0
+s_wp1   .text 27, "[22;4H", 0
+s_wp7   .text 27, "[22;64H", 0
+s_cl19  .text 27, "[0m", 27, "[19;2H", 0
+s_cl20  .text 27, "[20;2H", 0
+s_cl21  .text 27, "[21;2H", 0
+s_cl22  .text 27, "[22;2H", 0
+s_home  .text 27, "[19;3H", 0
+s_sp11  .fill 11, 32
+        .byte 0
+s_sp77  .fill 77, 32
+        .byte 0
+s_arc1  .text 27, "[20;38H", 25, "CF", $DA, $C1, $BF, 0
+s_arc2  .text 27, "[21;37H", 25, "CF", $DA, $D9, 25, "C9", $DB, 25, "CF", $C0, $BF, 0
+s_arc3  .text 27, "[22;36H", 25, "CF", $DA, $D9, 25, "C9", $DB, $DB, $DB, 25, "CF", $C0, $BF, 0
+
+; the wedge texts (the colours of Game.IBM's whe), 11 characters wide, centred
+wd      .macro
+        .byte 25, 'C', \1
+        .fill (11-len(\2))/2, 32
+        .text \2
+        .fill 11-len(\2)-(11-len(\2))/2, 32
+        .byte 0
+        .endm
+wl1     #wd 'E', "100"
+wl2     #wd 'C', "150"
+wl3     #wd 'D', "200"
+wl4     #wd 'B', "250"
+wl5     #wd 'C', "300"
+wl6     #wd '9', "400"
+wl7     #wd 'D', "450"
+wl8     #wd 'F', "500"
+wl9     #wd 'F', "600"
+wl10    #wd 'A', "750"
+wl11    #wd 'D', "1000"
+wl12    #wd 'A', "FREESPIN"
+wl13    #wd 'B', "SURPRISE"
+wl14    #wd 'E', "LOSETURN"
+wl15    #wd '9', "BANKRUPT"
+wl16    #wd 'B', "JACKPOT"
+wlo     .byte <wl1, <wl2, <wl3, <wl4, <wl5, <wl6, <wl7, <wl8, <wl9, <wl10, <wl11, <wl12, <wl13, <wl14, <wl15, <wl16
+whi     .byte >wl1, >wl2, >wl3, >wl4, >wl5, >wl6, >wl7, >wl8, >wl9, >wl10, >wl11, >wl12, >wl13, >wl14, >wl15, >wl16
 
 ; f_use: U, use $300 of the previous funds (once per game)
 f_use   jsr can_u
@@ -486,6 +706,8 @@ f_pre
         bcs _ok
         lda ST_SPOT             ; below $100: one spin first (zero = 2 in the original)
         bne _ok
+        lda ST_CONS             ; no consonant is left: nothing to spin for, the caller could never get to $100
+        beq _ok                 ; (the original left him stuck), so he may solve
         lda #<s_need
         ldy #>s_need
         jsr say
@@ -761,7 +983,13 @@ _gu2    lda ST_CACHE,y
         inc ST_COUNT
 _gu3    iny
         bne _gu2
-_gu_ok  clc
+_gu_ok  lda ST_COUNT           ; found: the ANSI board turns its tiles over one by one
+        beq _gu_nr
+        lda ST_BRD
+        beq _gu_nr
+        lda ST_LTR
+        sta ST_REV
+_gu_nr  clc
         rts
 _gu_dup sec
         rts
@@ -835,6 +1063,7 @@ s_used    .text 25, "C", "A", "You use a FREE SPIN", 25, "n1", 0
 s_bank2   .text 25, "C", "9", "BANKRUPT! Your round cash is gone", 25, "n1", 0
 s_lose2   .text 25, "C", "E", "Your turn is over", 25, "n1", 0
 s_addw    .text 25, "C", "B", "We will now add $1000 to the Wheel!", 25, "n1", 0
+s_onlyv2  .text 25, "c6", "Remember, there are ", 25, "cf", "ONLY VOWELS ", 25, "c6", "left in this puzzle.", 0
 s_consonly .text "Consonants only here (A E I O U are vowels)", 25, "n1", 0
 s_dup     .text "That letter is already called", 25, "n1", 0
 s_no1     .text 25, "C", "C", "Sorry, no ", 0

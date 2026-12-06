@@ -7,8 +7,10 @@
 o_a     pha
         ldx ST_OX
         cmp #CY
+        beq _o0
+        cmp #27                 ; (an ESC sequence too: api_mci would see the halves as text)
         bne _o1
-        cpx #118
+_o0     cpx #118
         bcc _o2
         bcs _of
 _o1     cpx #124

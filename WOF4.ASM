@@ -441,7 +441,7 @@ s_noone .text "No One", 0
 ; ---------------------------------------------------------------- text
 
 p_nl    .text CY,"n1", 0
-p_cls   .text CY,"f1", CY,"n1", 0
+p_cls   .text 27, "[0m", CY,"f1", CY,"n1", 0
 p_says  .text CY,"c6", "Ryan says, ", CY,"cb", 34, CY,"ca", 0
 p_says2 .text " ", CY,"cd", 0
 p_prompt .text CY,"n1", CY,"cb", "Menu", CY,"c9", ": ", CY,"cf", ">>>--", CY,"ca", "2", CY,"cf", ",", CY,"ce", "U", CY,"cf", ",", CY,"ca", "H", CY,"cf", ",", CY,"ce", "Y", CY,"cf", ",", CY,"ca", "A", CY,"cf", ",", CY,"ce", "P", CY,"cf", ",", CY,"ca", "L", CY,"cf", ","

@@ -317,7 +317,7 @@ p_y7    .text CY,"n1", CY,"c6", "  Are you a Regular Round Millionaire", CY,"c9"
 p_as    .text "Here are ", CY,"c9", "ALL", CY,"ca", " of the ", CY,"cf", "Scores", 0
 p_ash   .text CY,"n1", CY,"z7", CY,"c4", " Wheel of Fortune     Wins     Money  Games Win%   ", CY,"z0", CY,"n1", 0
 p_nl    .text CY,"n1", 0
-p_cls   .text CY,"f1", CY,"n1", 0
+p_cls   .text 27, "[0m", CY,"f1", CY,"n1", 0
 p_says  .text CY,"c6", "Ryan says, ", CY,"cb", 34, CY,"ca", 0
 p_says2 .text " ", CY,"cd", 0
 p_rule2 .text "  ", CY,"c9"

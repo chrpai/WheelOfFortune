@@ -26,7 +26,10 @@ _f5     cmp #5
         jsr get_handle
         jsr save_player
         jmp done
-_f6     cmp #6
+_f6     cmp #7
+        bne _f6a
+        jmp teaser_draw
+_f6a    cmp #6
         bne done
         jmp f_bwin
 done    clc
@@ -595,3 +598,244 @@ _n3     cmp #0
         lda #>2500
         sta R_JP+1
 _n4     jmp done
+
+; ---------------------------------------------------------------------------------------------------------------
+; teaser_draw: the 13x4 tiles of the last bonus puzzle, drawn over TEASER.ANS (the PlayWOF teaser of the original).
+; The puzzle is wrapped to 13 columns (words only), centred, and each letter is a hidden tile (a yellow bar); a
+; punctuation mark shows as it is. A game not started, or a word of 13 or more, shows the fixed texts of the original.
+TL      = SC_BUF                ; 4 lines of 16 bytes: the length, then the characters
+TN      = SC_BUF+64             ; the lines
+TP      = SC_BUF+65             ; the read position in WP
+TI      = SC_BUF+66             ; the line being drawn
+TJ      = SC_BUF+67             ; the character in the line
+TO      = SC_BUF+68             ; the first row of the board used (0 or 1)
+TR      = SC_BUF+69             ; the screen row
+TC      = SC_BUF+70             ; the screen column
+TPAD    = SC_BUF+71
+TL1     = SC_BUF+72             ; the length of the line being cut
+
+teaser_draw
+        ldx #0
+        lda WP
+        bne _t1
+_tn     lda t_none,x            ; no game yet
+        sta WP,x
+        beq _t3
+        inx
+        bne _tn
+_t1     ldx #0                  ; '-' is a space; a word of 13 or more: the fixed text
+        ldy #0                  ; y = the length of the word
+_t2     lda WP,x
+        beq _t3
+        cmp #'-'
+        bne _t2a
+        lda #' '
+        sta WP,x
+_t2a    cmp #' '
+        bne _t2b
+        ldy #0
+        beq _t2c
+_t2b    iny
+        cpy #13
+        bcc _t2c
+        ldx #0
+_t2d    lda t_last,x
+        sta WP,x
+        beq _t3
+        inx
+        bne _t2d
+_t2c    inx
+        bne _t2
+_t3     lda #0                  ; wrap into TL
+        sta TN
+        sta TP
+_w1     ldx TP                  ; the rest from TP
+        ldy #0
+_w2     lda WP,x
+        beq _w3
+        inx
+        iny
+        bne _w2
+_w3     tya                     ; y = the characters left
+        beq _wend
+        cpy #14
+        bcc _w5                 ; 13 or fewer: all of it
+        ldy #12                 ; the last space in the first 13
+        lda TP
+        sta TL1
+_w4     ldx TP
+        txa
+        sty TL1+1
+        clc
+        adc TL1+1
+        tax
+        lda WP,x
+        cmp #' '
+        beq _w6
+        dey
+        bpl _w4
+        ldy #13                 ; none: cut at 13
+        bne _w6
+_w5     sty TL1
+        jmp _w7
+_w6     sty TL1
+_w7     lda TN                  ; the line TN: its length and the characters
+        asl a
+        asl a
+        asl a
+        asl a
+        tax
+        lda TL1
+        sta TL,x
+        ldy #0
+_w8     cpy TL1
+        beq _w9
+        sty TL1+1
+        lda TP
+        clc
+        adc TL1+1
+        tax
+        lda WP,x
+        sta TL1+2
+        lda TN
+        asl a
+        asl a
+        asl a
+        asl a
+        clc
+        adc TL1+1
+        tax
+        lda TL1+2
+        sta TL+1,x
+        iny
+        bne _w8
+_w9     lda TP                  ; past the line and the space after it
+        clc
+        adc TL1
+        sta TP
+_w9a    ldx TP
+        lda WP,x
+        cmp #' '
+        bne _w9b
+        inc TP
+        bne _w9a
+_w9b    inc TN
+        lda TN
+        cmp #4
+        bcc _w1
+_wend   lda #0                  ; the first row: a board with one or two lines starts on the second
+        sta TO
+        lda TN
+        cmp #3
+        bcs _d0
+        inc TO
+_d0     lda #0
+        sta TI
+_d1     lda TI
+        cmp TN
+        bcs _dend
+        asl a
+        asl a
+        asl a
+        asl a
+        tax
+        lda TL,x
+        sta TL1                 ; the length
+        eor #$FF
+        clc
+        adc #14                 ; 13 - length
+        lsr a
+        sta TPAD
+        lda TI                  ; the row of the tile middle: 3 * (row index) + 3
+        clc
+        adc TO
+        clc
+        adc #1
+        sta TR
+        asl a
+        clc
+        adc TR
+        clc
+        adc #3
+        sta TR
+        lda #0
+        sta TJ
+_d2     lda TJ
+        cmp TL1
+        bcs _d9
+        lda TI
+        asl a
+        asl a
+        asl a
+        asl a
+        sec
+        adc TJ                  ; + 1: past the length byte
+        tax
+        lda TL,x
+        cmp #' '
+        beq _d8
+        pha
+        lda TPAD                ; the column of the middle: 3 * (position) + 1
+        clc
+        adc TJ
+        clc
+        adc #1
+        sta TC
+        asl a
+        clc
+        adc TC
+        clc
+        adc #1
+        sta TC
+        lda #27                 ; ESC [ row ; col H
+        jsr api_putc
+        lda #'['
+        jsr api_putc
+        lda TR
+        ldy #0
+        jsr api_num
+        lda #';'
+        jsr api_putc
+        lda TC
+        ldy #0
+        jsr api_num
+        lda #'H'
+        jsr api_putc
+        pla
+        ldx #0
+_dp     ldy t_punct,x           ; a punctuation mark shows as it is
+        beq _dh
+        cpy #0
+        cmp t_punct,x
+        beq _dl
+        inx
+        bne _dp
+_dh     pha                     ; a hidden tile
+        lda #<t_hid
+        ldy #>t_hid
+        jsr api_print
+        pla
+        jmp _d8
+_dl     pha
+        lda #<t_let
+        ldy #>t_let
+        jsr api_print
+        pla
+        jsr api_putc
+_d8     inc TJ
+        jmp _d2
+_d9     inc TI
+        jmp _d1
+_dend   lda #<t_end
+        ldy #>t_end
+        jsr api_print
+        clc
+        lda #0
+        rts
+
+t_punct .text ".,!?'-():/~;<>&", 34, 0
+t_hid   .text 27, "[1;33;42m", $DB, 27, "[0m", 0
+t_let   .text 27, "[0;30;42m", 0
+t_end   .text 27, "[0m", 27, "[23;1H", 0
+t_none  .text "GAME NOT STARTED YET", 0
+t_last  .text "THE LAST BONUS PUZZLE", 0

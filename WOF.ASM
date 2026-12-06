@@ -20,9 +20,13 @@
 ; ---------------------------------------------------------------- events
 
 pf_enter
+        lda #1                  ; muffle online messages and mail notices while playing (the board restores the caller's setting on exit)
+        jsr api_muf
         jsr set_term
         lda ST_BRD
         beq start_game          ; (text callers go straight into the game for now)
+        jsr api_origin
+        bne welcome_enter       ; started by the WELCOME screen: the splash and one question
         jsr load_game           ; the ANSI board first shows the status page of the original Loader
         bcs _err
         lda #<s_cls
@@ -43,10 +47,71 @@ _err    sec
         lda #PF_LEAVE
         rts
 
-; play_key: A = the key of "Play Wheel of Fortune Now? (Y/n)"
+; welcome_enter: WELCOME.ANS (the splash, from this folder; a line of text when there is none), then one question
+welcome_enter
+        lda #<s_cls
+        ldy #>s_cls
+        jsr api_print
+        lda #<s_wname
+        ldy #>s_wname
+        jsr api_show
+        bcs _wt
+        lda #6                  ; part 6, function 1: the last bonus puzzle into WP of the last bonus puzzle over the teaser art
+        ldx #1
+        ldy #0
+        jsr api_part
+        lda #3                  ; part 3, function 7: draw the tiles
+        ldx #7
+        ldy #0
+        jsr api_part
+        jmp _ask
+_wt     lda #<s_wtitle
+        ldy #>s_wtitle
+        jsr api_mci
+_ask    lda #<s_wask
+        ldy #>s_wask
+        jsr api_mci
+        lda #11
+        sta ST_KEYS
+        lda #1
+        jsr api_mode
+        clc
+        lda #PF_STAY
+        rts
+
+; welcome_key: A = the key of "Want to PLAY Wheel of Fortune right now? [No]": Y plays, N or Enter leaves quietly
+welcome_key
+        cmp #'Y'
+        beq _y
+        cmp #'y'
+        beq _y
+        cmp #'N'
+        beq _n
+        cmp #'n'
+        beq _n
+        cmp #13
+        beq _n
+        clc
+        lda #PF_STAY
+        rts
+_n      lda #0
+        sta ST_KEYS
+        jsr api_mode
+        clc
+        lda #PF_LEAVE
+        rts
+_y      jsr load_game
+        bcs _e
+        lda #'Y'
+        jmp play_key
+_e      sec
+        lda #PF_LEAVE
+        rts
+
+; play_key: A = the key of "Play Wheel of Fortune Now? (y/N)"
 play_key
         cmp #13
-        beq _py
+        beq _pd
         cmp #'Y'
         beq _py
         cmp #'y'
@@ -58,15 +123,21 @@ play_key
         clc
         lda #PF_STAY
         rts
-_pn     lda #0
+_pn     jsr api_origin          ; only WELCOME gets the message: a caller who asked for WOF just leaves
+        bne _pm
+        clc
+        lda #PF_LEAVE
+        rts
+_pm     lda #10                 ; the answer was No: the message, then any key leaves (key_event, 10)
         sta ST_KEYS
-        jsr api_mode
+        jsr api_flush           ; eat the keys typed ahead, so none of them answers Press any key
         lda #<s_later
         ldy #>s_later
         jsr api_mci
         clc
-        lda #PF_LEAVE
+        lda #PF_STAY
         rts
+_pd     jmp _pn                 ; Enter: No (the default, here and after "Load anyways? (y/N)")
 _py     lda #3                  ; this caller's totals, then the main menu
         ldx #2
         ldy #0
@@ -75,6 +146,8 @@ _py     lda #3                  ; this caller's totals, then the main menu
 
 ; show_menu: the main menu box and its prompt; the next key goes to menu_key
 show_menu
+        lda #0                  ; no game: others may come in
+        jsr api_door
         lda #1
         ldx #2
         ldy #0
@@ -96,10 +169,23 @@ menu_key
         jsr upkey
         cmp #'P'
         bne _mk1
+        lda #2                  ; claim the door: C=1 when another caller has a game running
+        jsr api_door
+        bcs _mkb
         lda #0
         sta ST_KEYS
         jsr api_mode
         jmp start_game
+_mkb    lda #<s_gbusy
+        ldy #>s_gbusy
+        jsr api_mci
+        lda #4                  ; part 4, function 1: the prompt again
+        ldx #1
+        ldy #0
+        jsr api_part
+        clc
+        lda #PF_STAY
+        rts
 _mk1    cmp #'Q'
         bne _mk2
         lda #<s_quit
@@ -145,6 +231,9 @@ quit_key
 _qy     lda #0
         sta ST_KEYS
         jsr api_mode
+        lda #<s_exit            ; the blue frame colours off and a clean screen for the area list
+        ldy #>s_exit
+        jsr api_print
         clc
         lda #PF_LEAVE
         rts
@@ -185,6 +274,8 @@ upkey   cmp #'a'
 _uk     rts
 
 start_game
+        lda #1                  ; a game is running: the door is shut for others (show_menu opens it)
+        jsr api_door
         lda ST_BRD
         beq _txt
         lda #<s_cls             ; the board: clear the screen, the frame (GAME.ANS), then what is on it
@@ -230,7 +321,29 @@ _err
         rts
 
 pf_input
-        ldx ST_KEYS             ; typing an answer: A = one key
+        cpy #$FF                ; a timer event (api_after): the next step of the tile reveal
+        bne _nt
+        cmp #0
+        bne _nt
+        lda ST_SW               ; the wedges turn: the next step of them
+        beq _nt1
+        lda #2
+        ldx #7
+        ldy #0
+        jsr api_part
+        cmp #1
+        bne _nt2
+        jmp spin_done           ; they stopped and blinked: the result of the spin
+_nt1    lda ST_REV              ; (a step only while a reveal is running)
+        beq _nt2
+        lda #1
+        ldx #3
+        ldy #0
+        jsr api_part
+_nt2     clc
+        lda #PF_STAY
+        rts
+_nt     ldx ST_KEYS             ; typing an answer: A = one key
         beq _line
         jmp key_event
 _line
@@ -254,6 +367,8 @@ run_line
         bcs _err
         jsr dispatch
         jsr save_rec
+        lda ST_SW
+        bne _stay               ; the wedges turn: the board comes when they have stopped (spin_done)
         lda ST_KEYS
         beq _sb
         cmp #8
@@ -262,9 +377,26 @@ _sb        jsr show_board
 _stay   clc
         lda #PF_STAY
         rts
+
 _err
         sec
         lda #PF_LEAVE
+        rts
+
+; spin_done: the wedges stopped (a timer event): as a line that spun the wheel, the result and then the board
+spin_done
+        jsr load_game
+        bcs _sdx
+        ldx #0
+        jsr rules               ; part 2, function 0: ST_SW = 255 gives the result of the spot that was picked
+        jsr save_rec
+        lda ST_KEYS
+        beq _sd1
+        cmp #8
+        bne _sdx                ; waiting for an answer: no board yet
+_sd1    jsr show_board
+_sdx    clc
+        lda #PF_STAY
         rts
 
 ; ---------------------------------------------------------------- commands
@@ -599,9 +731,21 @@ _serr   sec
         lda #PF_LEAVE
         rts
 
+; any_key: a key after the "maybe later" message: leave the door
+any_key lda #0
+        sta ST_KEYS
+        jsr api_mode
+        clc
+        lda #PF_LEAVE
+        rts
+
 ; key_event: A = one key of the answer (the caller's raw byte: ASCII, or PETSCII from a C64)
 key_event
         ldx ST_KEYS
+        cpx #10
+        beq any_key             ; 10: Press any key to continue (after No)
+        cpx #11
+        beq welcome_key         ; 11: the question after the WELCOME splash
         cpx #9
         beq bonus_key           ; 9: the bonus round
         cpx #8
@@ -1209,7 +1353,25 @@ _sbo    jsr set_term
         lda #1                  ; the ANSI board is drawn by part 1 (function 0)
         ldx #0
         ldy #0
-        jmp api_part
+        jsr api_part
+        lda ST_REV              ; then the tiles of a letter just found turn over (function 3)
+        beq _sbx
+        lda #0                  ; the first tile: from the top left
+        sta ST_ROW
+        sta ST_J
+        sta ST_N
+        lda #255                ; the prompt changed the colours: the first frame must set them again
+        sta ST_SC
+        lda #<s_save            ; the cursor stays at the prompt (part 1 puts it back at the end)
+        ldy #>s_save
+        jsr api_print
+        lda #1
+        ldx #3
+        ldy #0
+        jsr api_part
+_sbx    clc
+        lda #0
+        rts
 _sbt    ldx #0
         lda #<s_cat
         ldy #>s_cat
@@ -1268,7 +1430,10 @@ _ph1    lda #<s_prompt1
 s_nl      .text 25, "n1", 0
 
 s_game    .text "GAME", 0
-s_cls     .text 27, "[2J", 27, "[H", 0
+s_wname   .text "TEASER", 0
+s_wtitle  .text 25, "n1", 25, "ce", "The Wheel of Fortune, v6.80 by Dotoran!", 25, "n1", 25, "n1", 0
+s_wask    .text 25, "n1", 25, "c6", "Want to ", 25, "ca", "PLAY ", 25, "ce", "Wheel of Fortune ", 25, "c6", "right now? [", 25, "cc", "No", 25, "c6", "]: ", 0
+s_cls     .text 27, "[0m", 27, "[2J", 27, "[H", 0
 s_r22     .text 27, "[22;3H", 0
 s_box     .text 27, "[0m", 27, "[19;3H"
           .fill 56, 32
@@ -1280,7 +1445,10 @@ s_box2    .text 27, "[22;3H"
 s_ind2    .text "  ", 0
 s_ind4    .text "    ", 0
 s_title   .text 25, "F", "1", 25, "C", "B", "*** Wheel of Fortune ***", 25, "n1", 0
-s_later   .text 25, "c6", "No.", 25, "n1", 25, "ce", "OK then, maybe later. Remember you can play Wheel of Fortune at ANY time through the PFILES section!", 25, "n1", 0
+s_exit    .text 27, "[0m", 27, "[2J", 27, "[H", 0
+s_save    .text 27, "[s", 0
+s_gbusy   .text 27, "[1A", 27, "[1G", 27, "[2K", 25, "c1", "Sorry, another caller is playing right now. Try again soon.", 0   ; replaces the prompt line; the prompt comes back under it
+s_later   .text 25, "c6", "No.", 25, "n1", 25, "n1", 25, "ce", "OK then, maybe later. Remember you can play Wheel of Fortune at ANY time through the PFILES section or the global WOF command.", 25, "n1", 25, "n1", 25, "c6", "Press any key to continue", 0
 s_quit    .text 25,"n1",25,"c6","You ",25,"cf","really ",25,"c6","wish to ",25,"cb","QUIT",25,"c6","? (",25,"ca","Y",25,"c6","/",25,"cb","n",25,"c6",")",25,"c9",": ",0
 s_no      .text 25,"cb","No.",25,"n1",0
 s_nopuz   .text "No puzzle is available", 25, "n1", 0
