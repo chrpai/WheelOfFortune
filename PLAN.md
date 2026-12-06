@@ -142,3 +142,6 @@ bonus puzzles, stats, instructions, prefs), (5) bonus round, jackpot, surprise p
 - turn1 (the first spin of a turn that is Lose Turn or Bankrupt is spun again; "turn" = the caller is not the last player), U (use $300 of the previous funds,
   once per game, only with less than $300 round cash; `,U` appears in the prompt), all parts 1..7 of the PFile are now in use.
 - Not done: the CLUE sub-puzzle (removed in v6.74), view game logs (V), user preferences (U on the menu), make a puzzle (M), H2H (2), PETSCII.
+
+## Status page speed (2026-12-02)
+Profiled with the jiffy clock: 51 jiffies on the board, four file reads of about 13 jiffies each (current puzzle shard, last puzzle shard, last bonus shard, WOF.CFG). Now cached in the store: records 11/12 last puzzle text, 13/14 last bonus puzzle text (keyed by shard and line), record 15 the two WOF.CFG names with an hourly stamp (the file is read again at most once an hour). The status page took about 1.4 s to paint from the keypress, now about 0.76 s.
