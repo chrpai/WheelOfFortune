@@ -106,8 +106,8 @@ for (r, c) in sorted(ringcells):
     put(r, c, ch, RING, False)
 for c in range(W):                                   # upper eighth of row 2: hugs the title above (replaces the frame's top run)
     put(2, c, 0xA3, LGR, False)
-puzzle = {1: "A GOLDEN", 2: "OPPORTUNITY"}
-shown = set("ELNRST")
+puzzle = {0: "?UCK ?E", 1: "IN THE", 2: "A??", 3: "TONIGHT"}
+shown = set("UCKEINTHAOG")
 for k, y in enumerate(rows_y):
     x0 = X0 + 2 if caps[k] == 12 else X0
     for j in range(caps[k]):
@@ -128,37 +128,39 @@ for (r, c, col, ch) in stars:
         put(r, c, ch, col)
 
 # --- clue and letters used
-text(12, 12, "CATEGORY:", CYA); text(12, 22, "PHRASE", WHI)
+text(12, 12, "CATEGORY:", CYA); text(12, 22, "THING", WHI)
 
 # --- the letter board: all 26 letters in two rows of 13; called letters go dark, vowels are cyan
-used = set("ELNRST")
+used = set("UCKEINTHAOG")
 for n, ch in enumerate("ABCDEFGHIJKLMNOPQRSTUVWXYZ"):
     row, k = divmod(n, 13)
     colr = DGR if ch in used else (CYA if ch in "AEIOU" else WHI)
     put(14 + row, 7 + 2 * k, ch, colr)
 
-# --- the wheel window: 5 wedges of 8 columns, one row high, the pointer over the middle one
-wed = ["$700", "BANKRUPT", "$900", "$300", "LOSE"]
-col = [CYA, RED, YEL, GRN, ORA]
-for c in range(W):                                   # thin bands: an eighth of a row, hugging the wedge row; at the pointer half-height gold blocks
+# --- the wheel: the ribbon at rest as the board draws it: 8 columns of text and a black gap, the chosen wedge at 16..23
+wedges = [("$250", YEL), ("BANKRUPT", RED), ("$500", CYA), ("$300", GRN), ("LOSETURN", ORA)]
+for c in range(W):
     if 18 <= c <= 21:
-        put(16, c, 0xA2, YEL, False)                 # a lower half block
-        put(18, c, 0xA2, YEL, True)                  # an upper half block
+        put(16, c, 0xA2, YEL, False)
+        put(18, c, 0xA2, YEL, True)
     else:
-        put(16, c, 0xA4, LGR, False)                 # the lower eighth of the row
-        put(18, c, 0xA3, LGR, False)                 # the upper eighth of the row
-for i in range(5):
-    lab = wed[i].center(8)
+        put(16, c, 0xA4, LGR, False)
+        put(18, c, 0xA3, LGR, False)
+for (start, (lab, colr)) in zip((-2, 7, 16, 25, 34), wedges):
+    lab = lab.center(8)
     for k in range(8):
-        put(17, 8 * i + k, lab[k], col[i], True)
+        if 0 <= start + k < W:
+            put(17, start + k, lab[k], colr, True)
 
-# --- status, message, prompt
-text(19, 1, "PLAYER", CYA); text(19, 8, "ENLIGHTENER", WHI); text(19, 22, "ROUND", CYA); text(19, 28, "$1,250", YEL)
-text(20, 1, "TOTAL", CYA); text(20, 7, "$12,400", YEL); text(20, 17, "FREE SPINS", CYA); text(20, 28, "1", WHI)
+# --- status lines, message and prompt (as the board draws them)
+text(19, 1, "PLAYER", CYA); text(19, 8, "ENLIGHTENER", WHI); text(19, 22, "ROUND", CYA); text(19, 28, "$0", YEL)
+text(20, 1, "TOTAL", CYA); text(20, 7, "$9300", YEL); text(20, 17, "FREE SPINS", CYA); text(20, 28, "0", WHI)
 text(20, 31, "LTR", CYA); text(20, 35, "???", WHI)
-text(21, 1, "THE WHEEL STOPS ON", WHI); text(21, 20, "$900", YEL); text(21, 24, ".", WHI)
-text(22, 1, "CALL A CONSONANT.", CYA)
-text(24, 1, "[PLAY]", YEL); text(24, 8, ">>>--S,B,G,Q-->", WHI)
+text(21, 1, "YOU SPIN FOR $500", YEL)
+text(24, 1, "[PLAY]", YEL)
+x = 8
+for key, rest in (("S", ")PIN "), ("B", ")UY VOWEL "), ("G", ")UESS "), ("Q", ")UIT")):
+    text(24, x, key, CYA); text(24, x + 1, rest, WHI); x += 1 + len(rest)
 
 # --- encode
 B = bytearray()
