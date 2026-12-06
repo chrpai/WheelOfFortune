@@ -1251,9 +1251,7 @@ _nw     sty ST_WIDE
         lda ST_WIDE
         sta ST_BRD
 _stx    rts
-_st2    cmp #2                  ; PETSCII with 40 columns: the PETSCII board
-        bne _stx
-        lda ST_WIDE
+_st2    cmp #2                  ; PETSCII: the PETSCII board (80 columns: the same board, 20 columns to the right, GAME.P80)
         bne _stx
         lda #2
         sta ST_BRD

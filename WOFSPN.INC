@@ -151,9 +151,21 @@ _bh     lda #$11
         bne _bh
         lda #$1D
         jsr w_a
+        jsr w_off
         lda #$05
         jsr w_a
         jmp w_fl
+
+; w_off: on the 80 column board the cursor moves 20 columns to the right (the board stands in the middle)
+w_off   lda ST_WIDE
+        beq _wo
+        lda #20
+        sta ST_J
+_wr     lda #$1D
+        jsr w_a
+        dec ST_J
+        bne _wr
+_wo     rts
 
 ; w_spot: X = a place (0..23) -> A = the spot (1..16): spot 19 depends on the game (as spot_of in WOF2)
 w_spot  lda spots,x
@@ -255,6 +267,7 @@ _h      lda #$11
         jsr w_a
         dec ST_I
         bne _h
+        jsr w_off               ; (it uses ST_J, which is set again below)
         lda #$12
         jsr w_a
         lda #$FF

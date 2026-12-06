@@ -6,7 +6,7 @@ The board plays in the upper case character set ($8E): capitals are plain codes 
 import os
 here = os.path.dirname(os.path.abspath(__file__))
 src = open(os.path.join(here, "spike", "mkmock.py"), encoding="utf8").read()
-exec(src[:src.index('puzzle = {1')])             # title, bands, thin frame, region (the tile slots), helpers
+exec(src[:src.index('puzzle = {')])             # title, bands, thin frame, region (the tile slots), helpers
 
 # the tile slots: every slot green; the main part draws the tiles of the puzzle
 for k, y in enumerate(rows_y):
@@ -33,24 +33,39 @@ for c in range(W):
 text(19, 1, "PLAYER", CYA); text(19, 22, "ROUND", CYA)
 text(20, 1, "TOTAL", CYA); text(20, 17, "FREE SPINS", CYA); text(20, 31, "LTR", CYA)
 
-# --- encode: every cell of the 40 columns in order (the cursor wraps), but not the last cell of the screen
-B = bytearray()
-rev, colr = False, None
+# --- encode: every cell of the screen in order (the cursor wraps), but not the last cell of the screen
+def encode(g, width, name):
+    B = bytearray()
+    rev, colr = False, None
+    for r in range(H):
+        for c in range(width):
+            if r == H - 1 and c == width - 1:
+                break
+            cell = g[r][c]
+            ch, cl, rv = cell if cell else (0x20, WHI, False)
+            if ch == 0x20 and not rv:
+                cl = colr if colr is not None else WHI      # a blank needs no colour
+            if rv != rev:
+                B.append(RV if rv else RO)
+                rev = rv
+            if cl != colr and (rv or ch != 0x20):
+                B.append(cl)
+                colr = cl
+            B.append(ch)
+    B.extend([RO, WHI])
+    open(os.path.join(here, "out", name), "wb").write(B)
+    print(name, len(B), "bytes")
+
+encode(grid, W, "GAME.P40")
+
+# the 80 column screen: the same board 20 columns to the right (the main part and the drawers add the 20), and the two thin
+# rules around the title run the whole width
+W2, OFF = 80, 20
+g80 = [[None] * W2 for _ in range(H)]
 for r in range(H):
     for c in range(W):
-        if r == H - 1 and c == W - 1:
-            break
-        cell = grid[r][c]
-        ch, cl, rv = cell if cell else (0x20, WHI, False)
-        if ch == 0x20 and not rv:
-            cl = colr if colr is not None else WHI      # a blank needs no colour
-        if rv != rev:
-            B.append(RV if rv else RO)
-            rev = rv
-        if cl != colr and (rv or ch != 0x20):
-            B.append(cl)
-            colr = cl
-        B.append(ch)
-B.extend([RO, WHI])
-open(os.path.join(here, "out", "GAME.P40"), "wb").write(B)
-print(len(B), "bytes")
+        g80[r][c + OFF] = grid[r][c]
+for c in range(W2):
+    g80[0][c] = (0xA4, LGR, False)
+    g80[2][c] = (0xA3, LGR, False)
+encode(g80, W2, "GAME.P80")

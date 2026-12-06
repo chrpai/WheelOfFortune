@@ -87,6 +87,17 @@ _sx     rts
 ; p_goto: A = row, X = column
 p_goto  sta GR
         stx GC
+        lda ST_WIDE             ; 80 columns: the board stands 20 columns to the right. The tracked column PCC is the
+        beq _g0                 ; column of the board (physical - 20); inside this routine both are physical. (A column of
+        lda GC                  ; 236 is physical column 0: the 20 added wraps round.)
+        clc
+        adc #20
+        sta GC
+        lda PCC
+        clc
+        adc #20
+        sta PCC
+_g0     lda GR
         cmp PCR
         bcc _home
         bne _down
@@ -128,7 +139,21 @@ _right  sta CNT
 _r1     jsr p_r
         dec CNT
         bne _r1
-_gx     rts
+_gx     lda ST_WIDE
+        beq _gy
+        lda PCC
+        sec
+        sbc #20
+        sta PCC
+_gy     rts
+
+; p_pz: the cursor is at column 0 of the screen (after a home or a carriage return): PCC = 0, or -20 on the 80 column board
+p_pz    lda #0
+        ldx ST_WIDE
+        beq _pz
+        lda #236
+_pz     sta PCC
+        rts
 
 ; p_num: AY = a number, in decimal without leading zeros
 p_num   sta ST_MV
@@ -375,7 +400,7 @@ p40_board
         sta ST_OX
         sta ST_FW               ; (not in a reveal)
         sta PCR
-        sta PCC
+        jsr p_pz
         lda ST_REV              ; a letter was found: its tiles start the reveal hidden
         beq _b0
         lda #0
@@ -394,7 +419,7 @@ _b0     lda #$13                ; the cursor is somewhere: home
         lda #0
         sta ST_OX
         sta PCR
-        sta PCC
+        jsr p_pz
         lda #$13
         jsr p_a
         jsr p_status
@@ -498,7 +523,7 @@ fcol    .byte $9E, $9F, $05, $9E
 p40_rev lda #0
         sta ST_OX
         sta PCR
-        sta PCC
+        jsr p_pz
         lda #1
         sta ST_FW
         lda #$13
@@ -590,7 +615,10 @@ _l2     lda ST_CH
         bne _lo
 _lv     lda #$9F
         bne _lo
-_ld     lda #$97
+_ld     lda #$97                ; called: dark grey (the C128 80 column chip shows $97 as teal: medium grey there)
+        ldx ST_WIDE
+        beq _lo
+        lda #$98
 _lo     jsr p_a
         lda ST_CH
         jsr p_v
@@ -721,7 +749,7 @@ s_pr1   .byte $9E
 p40_box lda #0
         sta ST_OX
         sta PCR
-        sta PCC
+        jsr p_pz
         lda #$13
         jsr p_a
         lda #$05                ; white
@@ -729,15 +757,20 @@ p40_box lda #0
         lda ST_TT               ; (Y of the call)
         cmp #1
         beq _b1
-        lda #21                 ; the three rows in one go: 120 blanks wrap from row 21 to the start of row 24
-        ldx #0
+        ldx #0                  ; the three rows in one go: 120 blanks wrap from row 21 to the start of row 24
+        lda #120                ; (80 columns: 240 blanks from screen column 0, which a message that wrapped may have reached)
+        ldy ST_WIDE
+        beq _bw
+        ldx #236
+        lda #240
+_bw     pha
+        lda #21
         jsr p_goto
-        lda #120
+        pla
         jsr p_sp
         lda #24
         sta PCR
-        lda #0
-        sta PCC
+        jsr p_pz
         lda #21
         ldx #1
         jsr p_goto

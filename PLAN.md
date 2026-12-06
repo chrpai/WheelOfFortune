@@ -158,3 +158,11 @@ Profiled with the jiffy clock: 51 jiffies on the board, four file reads of about
 - Puzzles: `puzconv.py` drops the puzzles whose greedy wrap does not fit 12/14/14/12 (423): 16,127 puzzles in 81 shards.
 - The main part (WOF.PF) is 4,074 of 4,080 bytes: nothing more fits without moving something out. Free: WOF1 404, WOF2 ~110, WOF3 ~245, WOF4 ~380, WOF5 ~1,150, WOF7 ~925.
 - Not done: messages are written for the 80 column box (long ones wrap), PETSCII status page/menu/bonus round, 80 column PETSCII, remove the temporary board-only `WSP` command, real CCGMS test.
+
+## PETSCII 80 column board (2026-12-05): the 40 column board in the middle
+- A PETSCII caller with 80 columns (SyncTERM C128 80 col) plays the same board (`ST_BRD` 2); `ST_WIDE` = 1 shifts everything 20 columns to the right.
+  `p_goto` (WOFP40.INC) adds the 20 and keeps `PCC` as the column of the board (`p_pz` sets it after a home); the wheel row (`w_draw`) and the
+  message box (`w_box`) move 20 columns with `w_off` (WOFSPN.INC). `GAME.P80` (mkgame.py) is the 40 column grid 20 columns in, with the two
+  thin rules around the title across the whole width; `api_show` picks `.P80` before `.P40`.
+- The message box clear is 240 blanks from screen column 0 (p_goto column 236 = physical 0). Long messages still wrap, now at column 80.
+- Not tried on a C128 terminal yet. Next: use the width (more wedges in the ribbon, messages without wrapping, status on one line).
