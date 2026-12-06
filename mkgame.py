@@ -1,0 +1,56 @@
+#!/usr/bin/env python3
+"""mkgame.py - writes GAME.P40, the static screen of the 40 column PETSCII board (shown with api_show; WOFP40.INC draws
+what changes on it). It builds the same grid as spike/mkmock.py (title, thin frame, green tile slots, wheel strip) and leaves
+out everything that changes: the puzzle, the category, the letters' colours, the values of the status lines and the prompt.
+The board plays in the upper case character set ($8E): capitals are plain codes $41..$5A."""
+import os
+here = os.path.dirname(os.path.abspath(__file__))
+src = open(os.path.join(here, "spike", "mkmock.py"), encoding="utf8").read()
+exec(src[:src.index('puzzle = {1')])             # title, bands, thin frame, region (the tile slots), helpers
+
+# the tile slots: every slot green; the main part draws the tiles of the puzzle
+for k, y in enumerate(rows_y):
+    x0 = X0 + 2 if caps[k] == 12 else X0
+    for j in range(caps[k]):
+        put(y, x0 + 2 * j, 0x20, GRN, True)
+
+# the letters (white; the board colours them as they are called)
+for n, ch in enumerate("ABCDEFGHIJKLMNOPQRSTUVWXYZ"):
+    row, k = divmod(n, 13)
+    put(14 + row, 7 + 2 * k, ch, WHI)
+
+# the wheel strip: five wedges, the gold pointer bands
+wed = ["$700", "BANKRUPT", "$900", "$300", "LOSE"]
+col = [CYA, RED, YEL, GRN, ORA]
+for c in range(W):
+    if 18 <= c <= 21:
+        put(16, c, 0xA2, YEL, False)
+        put(18, c, 0xA2, YEL, True)
+    else:
+        put(16, c, 0xA4, LGR, False)
+        put(18, c, 0xA3, LGR, False)
+# the labels of the status lines
+text(19, 1, "PLAYER", CYA); text(19, 22, "ROUND", CYA)
+text(20, 1, "TOTAL", CYA); text(20, 17, "FREE SPINS", CYA); text(20, 31, "LTR", CYA)
+
+# --- encode: every cell of the 40 columns in order (the cursor wraps), but not the last cell of the screen
+B = bytearray()
+rev, colr = False, None
+for r in range(H):
+    for c in range(W):
+        if r == H - 1 and c == W - 1:
+            break
+        cell = grid[r][c]
+        ch, cl, rv = cell if cell else (0x20, WHI, False)
+        if ch == 0x20 and not rv:
+            cl = colr if colr is not None else WHI      # a blank needs no colour
+        if rv != rev:
+            B.append(RV if rv else RO)
+            rev = rv
+        if cl != colr and (rv or ch != 0x20):
+            B.append(cl)
+            colr = cl
+        B.append(ch)
+B.extend([RO, WHI])
+open(os.path.join(here, "out", "GAME.P40"), "wb").write(B)
+print(len(B), "bytes")

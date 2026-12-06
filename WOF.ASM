@@ -25,6 +25,8 @@ pf_enter
         jsr set_term
         lda ST_BRD
         beq start_game          ; (text callers go straight into the game for now)
+        cmp #2
+        beq start_game          ; the 40 column PETSCII board has no status page or menu yet
         jsr api_origin
         bne welcome_enter       ; started by the WELCOME screen: the splash and one question
         jsr load_game           ; the ANSI board first shows the status page of the original Loader
@@ -278,7 +280,13 @@ start_game
         jsr api_door
         lda ST_BRD
         beq _txt
-        lda #<s_cls             ; the board: clear the screen, the frame (GAME.ANS), then what is on it
+        cmp #2
+        bne _ansi
+        lda #<s_cls40           ; the PETSCII board: clear the screen; the frame (GAME.P40) comes after the game is loaded,
+        ldy #>s_cls40           ; so the frame and what is on it arrive together
+        jsr api_print
+        jmp _ent
+_ansi   lda #<s_cls             ; the board: clear the screen, the frame (GAME.ANS), then what is on it
         ldy #>s_cls
         jsr api_print
         lda #<s_game
@@ -300,9 +308,16 @@ _ent    lda #0
         ldx #3
         ldy #0
         jsr api_part
-        jsr show_board
         lda ST_BRD
-        beq _nb
+        cmp #2
+        bne _nf
+        lda #<s_game
+        ldy #>s_game
+        jsr api_show
+_nf     jsr show_board
+        lda ST_BRD
+        cmp #1
+        bne _nb
         lda #1                  ; part 1, function 1: the message the new board starts with
         ldx #1
         ldy #0
@@ -327,18 +342,30 @@ pf_input
         bne _nt
         lda ST_SW               ; the wedges turn: the next step of them
         beq _nt1
+        lda ST_BRD
+        cmp #2
+        beq _nt1w
         lda #2
         ldx #7
-        ldy #0
+        bne _nt1x
+_nt1w   lda #4                  ; the PETSCII board: part 4, function 5
+        ldx #5
+_nt1x   ldy #0
         jsr api_part
         cmp #1
         bne _nt2
         jmp spin_done           ; they stopped and blinked: the result of the spin
 _nt1    lda ST_REV              ; (a step only while a reveal is running)
         beq _nt2
+        lda ST_BRD
+        cmp #2
+        beq _nt1r
         lda #1
         ldx #3
-        ldy #0
+        bne _nt1y
+_nt1r   lda #3                  ; the PETSCII board: part 3, function 10
+        ldx #10
+_nt1y   ldy #0
         jsr api_part
 _nt2     clc
         lda #PF_STAY
@@ -357,6 +384,8 @@ _line
         bne run_line
         lda ST_BRD
         beq _leave
+        cmp #2
+        beq q40
         jmp show_menu           ; the ANSI board: Q goes back to the main menu
 _leave  clc
         lda #PF_LEAVE
@@ -425,9 +454,12 @@ game_key
         sta ST_LINE+1
         lda ST_PHASE
         beq _gp
+        lda ST_BRD
+        cmp #2
+        beq _gcn                ; (no echo on the PETSCII board)
         lda ST_LINE
         jsr api_putc            ; a consonant: the letter itself
-        jmp run_line
+_gcn    jmp run_line
 _gp
         lda ST_LINE
         ldx #0
@@ -446,15 +478,21 @@ _gp
         cmp #'U'
         bne _gx
 _gw     stx ST_T1
+        lda ST_BRD
+        cmp #2
+        beq _gnq                ; (the PETSCII board has no room for the echo behind the prompt)
         lda ST_LINE
         jsr api_putc            ; the key itself
         ldx ST_T1
         lda gw_lo,x
         ldy gw_hi,x
         jsr api_print           ; the word, completed
-        lda ST_LINE
+_gnq    lda ST_LINE
         cmp #'Q'
         bne _gc
+        lda ST_BRD
+        cmp #2
+        beq q40
         jmp show_menu
 _gc     jmp run_line
 _gx     clc
@@ -547,7 +585,9 @@ _rj     lda ST_WON
         jsr new_rec
         jsr load_cache
         bcs _rn
-        lda ST_BRD              ; the winner may play the bonus round
+        lda ST_BRD              ; the winner may play the bonus round (not on the PETSCII board yet)
+        beq _rx
+        cmp #2
         beq _rx
         jmp bonus_start
 _rn     lda #<s_nopuz
@@ -616,13 +656,20 @@ _s2a    ldx #3
 ask_answer
         lda ST_BRD
         beq _aa
-        lda #<s_r22             ; the ANSI board: the answer is typed on the line under the prompt
+        cmp #2
+        bne _aa1
+        lda #3                  ; the PETSCII board: the box shows "ANSWER (ESC CANCELS):", the answer is typed from row 22
+        ldx #9
+        ldy #2
+        jsr api_part
+        jmp _aa2
+_aa1    lda #<s_r22             ; the ANSI board: the answer is typed on the line under the prompt
         ldy #>s_r22
         jsr api_print
 _aa     lda #<s_ask
         ldy #>s_ask
         jsr say
-        lda #1
+_aa2    lda #1
         sta ST_KEYS
         lda #0
         sta ST_KLEN
@@ -1112,6 +1159,21 @@ say     ldx ST_BRD
         rts
 
 ; say_box: say for the ANSI board: the message goes in the box of the board, so the new line at its end is left out
+; lowr: the message in PF_SCRATCH in lower case: the board sends a lower case letter as ASCII for a capital of the upper case
+; character set (the PETSCII board plays in that set). The C-Net codes read either case.
+lowr    ldy #0
+_l1     lda PF_SCRATCH,y
+        beq _lx
+        cmp #'A'
+        bcc _l3
+        cmp #'Z'+1
+        bcs _l3
+        ora #$20
+        sta PF_SCRATCH,y
+_l3     iny
+        bne _l1
+_lx     rts
+
 say_box
         sta PTR
         sty PTR+1
@@ -1124,7 +1186,15 @@ _sb1    lda (PTR),y
         bcc _sb1
         lda #0
         sta PF_SCRATCH,y
-_sb2    cpy #3
+_sb2    tya                     ; (the PETSCII board plays in the upper case set: the message goes out in lower case)
+        pha
+        lda ST_BRD
+        cmp #2
+        bne _sbl
+        jsr lowr
+_sbl    pla
+        tay
+        cpy #3
         bcc _sb3
         lda PF_SCRATCH-3,y
         cmp #25
@@ -1148,7 +1218,13 @@ _sb4    rts
 newturn
         lda ST_BRD
         beq _nt
-        lda #<s_box
+        cmp #2
+        bne _ntA
+        lda #3                  ; the PETSCII board: the message box (rows 21-23) is cleared
+        ldx #9
+        ldy #0
+        jmp api_part
+_ntA    lda #<s_box
         ldy #>s_box
         jsr api_print           ; two short writes: a long one came out garbled on the real board
         lda #<s_box2
@@ -1171,10 +1247,25 @@ _nw     sty ST_WIDE
         sta ST_BRD
         lda ST_TERM
         cmp #1
-        bne _stx
+        bne _st2
         lda ST_WIDE
         sta ST_BRD
 _stx    rts
+_st2    cmp #2                  ; PETSCII with 40 columns: the PETSCII board
+        bne _stx
+        lda ST_WIDE
+        bne _stx
+        lda #2
+        sta ST_BRD
+        rts
+
+; q40: leave the PETSCII board: a clean screen
+q40     lda #<s_exit40
+        ldy #>s_exit40
+        jsr api_print
+        clc
+        lda #PF_LEAVE
+        rts
 
 ; copy_line: A/Y = the line (zero ended), upper case, into ST_LINE (47 characters at most)
 copy_line
@@ -1350,7 +1441,20 @@ show_board
 _sbo    jsr set_term
         lda ST_BRD
         beq _sbt
-        lda #1                  ; the ANSI board is drawn by part 1 (function 0)
+        cmp #2
+        bne _sba
+        lda #3                  ; the PETSCII board is drawn by part 3 (function 8)
+        ldx #8
+        ldy #0
+        jsr api_part
+        lda ST_REV              ; a letter was found: its tiles turn over (function 10)
+        beq _sbx
+        lda #3
+        ldx #10
+        ldy #0
+        jsr api_part
+        jmp _sbx
+_sba    lda #1                  ; the ANSI board is drawn by part 1 (function 0)
         ldx #0
         ldy #0
         jsr api_part
@@ -1430,6 +1534,8 @@ _ph1    lda #<s_prompt1
 s_nl      .text 25, "n1", 0
 
 s_game    .text "GAME", 0
+s_cls40   .byte $93, $8E, $05, 0           ; clear the screen, the upper case set (the board is all capitals)
+s_exit40  .byte $93, $0E, 0                 ; leaving: clear, the mixed case set the rest of the board uses
 s_wname   .text "TEASER", 0
 s_wtitle  .text 25, "n1", 25, "ce", "The Wheel of Fortune, v6.80 by Dotoran!", 25, "n1", 25, "n1", 0
 s_wask    .text 25, "n1", 25, "c6", "Want to ", 25, "ca", "PLAY ", 25, "ce", "Wheel of Fortune ", 25, "c6", "right now? [", 25, "cc", "No", 25, "c6", "]: ", 0

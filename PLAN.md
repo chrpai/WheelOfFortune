@@ -145,3 +145,16 @@ bonus puzzles, stats, instructions, prefs), (5) bonus round, jackpot, surprise p
 
 ## Status page speed (2026-12-02)
 Profiled with the jiffy clock: 51 jiffies on the board, four file reads of about 13 jiffies each (current puzzle shard, last puzzle shard, last bonus shard, WOF.CFG). Now cached in the store: records 11/12 last puzzle text, 13/14 last bonus puzzle text (keyed by shard and line), record 15 the two WOF.CFG names with an hourly stamp (the file is read again at most once an hour). The status page took about 1.4 s to paint from the keypress, now about 0.76 s.
+
+## PETSCII 40 column board (2026-12-05): first playable version
+- `ST_BRD` = 2 for a PETSCII caller with 40 columns (set_term). Start: `$93 $8E` (clear, the UPPER CASE character set: the whole board is capitals; `q40` puts the mixed set back with `$93 $0E` on Q),
+  then the game loads, `GAME.P40` (made by `mkgame.py`, 1,125 bytes: title, thin frame, green slots, bands, letters, status labels) is shown, then the board is drawn.
+- `WOFP40.INC` (in part 3, functions 8, 9, 10): 8 the live board (puzzle tiles on rows 4/6/8/10 for the greedy wrap of 12/14/14/12 tiles, category row 12, letters rows 14-15,
+  status rows 19-20, prompt row 24 `[PLAY] S)PIN B)UY VOWEL G)UESS Q)UIT`), 9 the message box (rows 21-23; Y 0 clear, 1 row 22, 2 "ANSWER (ESC CANCELS):" and the answer from row 22), 10 the letter reveal
+  (each tile of the found letter flashes yellow, cyan, white, then shows the letter in yellow). The cursor is tracked (PCR, PCC) and moved with CR and right; row 24 column 39 is never written.
+- `WOFSPN.INC` (in part 4, functions 4, 5, 7): the wheel is a ribbon of the 24 places, 9 columns each (8 of text, a black gap), on row 17; it scrolls past the pointer, slows down, and stops with the
+  place of the result at columns 16-23; function 7 draws it at rest from R_LAST. Each spot has its own colour (`scol2`).
+- Messages go through `say_box`, which now sends lower case (`lowr`) so they show as capitals in the upper set. The PETSCII board skips the status page, menu and bonus round (not built).
+- Puzzles: `puzconv.py` drops the puzzles whose greedy wrap does not fit 12/14/14/12 (423): 16,127 puzzles in 81 shards.
+- The main part (WOF.PF) is 4,074 of 4,080 bytes: nothing more fits without moving something out. Free: WOF1 404, WOF2 ~110, WOF3 ~245, WOF4 ~380, WOF5 ~1,150, WOF7 ~925.
+- Not done: messages are written for the 80 column box (long ones wrap), PETSCII status page/menu/bonus round, 80 column PETSCII, remove the temporary board-only `WSP` command, real CCGMS test.

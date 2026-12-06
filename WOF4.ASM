@@ -25,8 +25,17 @@ _f2     cmp #2
         tya
         jmp f_key
 _f3     cmp #3
-        bne _fx
+        bne _f4
         jmp f_docs
+_f4     cmp #4
+        bne _f5
+        jmp w_init              ; the PETSCII wheel (WOFSPN.INC)
+_f5     cmp #5
+        bne _f7
+        jmp w_tick
+_f7     cmp #7
+        bne _fx
+        jmp w_rest
 _fx     clc
         lda #0
         rts
@@ -37,6 +46,7 @@ pf_input
         rts
 
         .include "WOFOUT.INC"
+        .include "WOFSPN.INC"
 
 ; ---------------------------------------------------------------- the menu
 

@@ -30,8 +30,18 @@ _f6     cmp #7
         bne _f6a
         jmp teaser_draw
 _f6a    cmp #6
-        bne done
+        bne _f8
         jmp f_bwin
+_f8     cmp #8
+        bne _f9
+        jmp p40_board           ; the 40 column PETSCII board (WOFP40.INC)
+_f9     cmp #9
+        bne _f10
+        sty ST_TT
+        jmp p40_box
+_f10    cmp #10
+        bne done
+        jmp p40_rev
 done    clc
         lda #0
         rts
@@ -839,3 +849,4 @@ t_let   .text 27, "[0;30;42m", 0
 t_end   .text 27, "[0m", 27, "[23;1H", 0
 t_none  .text "GAME NOT STARTED YET", 0
 t_last  .text "THE LAST BONUS PUZZLE", 0
+        .include "WOFP40.INC"

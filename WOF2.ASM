@@ -124,7 +124,14 @@ _s4     sta ST_SPOT
         beq _s1
 _s5     ldx ST_BRD
         beq _s5a
-        jmp spin_start          ; the ANSI board: the wedges turn first, the result comes when they stop
+        cpx #2
+        bne _s5b
+        lda #4                  ; the PETSCII board: the ribbon of the wedges (part 4, function 4)
+        ldx #4
+        ldy #0
+        jsr api_part
+        jmp done
+_s5b    jmp spin_start          ; the ANSI board: the wedges turn first, the result comes when they stop
 _s5a    cmp #16
         beq _jack
         cmp #12
@@ -1004,13 +1011,36 @@ say2    ldx ST_BRD
         pha
         tya
         pha
-        lda #<s_r22
+        lda ST_BRD
+        cmp #2
+        bne _s2a
+        lda #3                  ; the PETSCII board: the second line is on row 22
+        ldx #9
+        ldy #1
+        jsr api_part
+        jmp _s2b
+_s2a    lda #<s_r22
         ldy #>s_r22
         jsr api_print
-        pla
+_s2b    pla
         tay
         pla
         jmp say_box
+
+; lowr: the message in PF_SCRATCH in lower case: the board sends a lower case letter as ASCII for a capital of the upper case
+; character set (the PETSCII board plays in that set). The C-Net codes read either case.
+lowr    ldy #0
+_l1     lda PF_SCRATCH,y
+        beq _lx
+        cmp #'A'
+        bcc _l3
+        cmp #'Z'+1
+        bcs _l3
+        ora #$20
+        sta PF_SCRATCH,y
+_l3     iny
+        bne _l1
+_lx     rts
 
 say_box
         sta PTR
@@ -1024,7 +1054,15 @@ _sb1    lda (PTR),y
         bcc _sb1
         lda #0
         sta PF_SCRATCH,y
-_sb2    cpy #3
+_sb2    tya                     ; (the PETSCII board plays in the upper case set: the message goes out in lower case)
+        pha
+        lda ST_BRD
+        cmp #2
+        bne _sbl
+        jsr lowr
+_sbl    pla
+        tay
+        cpy #3
         bcc _sb3
         lda PF_SCRATCH-3,y
         cmp #25
